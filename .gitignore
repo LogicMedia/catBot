@@ -1,0 +1,5 @@
+.env
+settings.json
+node_modules/
+snapshots/
+.DS_Store

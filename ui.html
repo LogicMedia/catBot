@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>catBot Settings</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/favicon-16.png" type="image/png" sizes="16x16">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<meta name="apple-mobile-web-app-title" content="catBot">
+<style>
+  :root {
+    --bg: #f4f4f1; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66;
+    --line: #e2e2dc; --accent: #2f7d4f; --off: #c9c9c2; --error: #b3261e;
+    /* Log text: cat-camera lines vs. everything else (white/#ccc would vanish on a light page) */
+    --log-cat: #000000; --log-other: #555555;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --card: #21211e; --text: #ecece6; --muted: #9a9a92;
+      --line: #33332f; --accent: #4fb57a; --off: #4a4a45; --error: #f2867d;
+      --log-cat: #FFFFFF; --log-other: #CCCCCC;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 480px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  #status { color: var(--muted); font-size: .85rem; min-height: 1.2em; margin-bottom: 16px; }
+  #status.error { color: var(--error); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 16px; border-top: 1px solid var(--line);
+  }
+  .row:first-child { border-top: 0; }
+  .row.stack { flex-direction: column; align-items: stretch; }
+  .label { font-weight: 600; }
+  .hint { color: var(--muted); font-size: .85rem; }
+  .disabled { opacity: .45; pointer-events: none; }
+
+  /* Toggle switch */
+  .switch { position: relative; flex: none; width: 52px; height: 30px; }
+  .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .switch span {
+    position: absolute; inset: 0; border-radius: 15px; background: var(--off);
+    transition: background .15s; pointer-events: none;
+  }
+  .switch span::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+    border-radius: 50%; background: #fff; transition: transform .15s;
+  }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(22px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Threshold slider */
+  .slider-head { display: flex; justify-content: space-between; align-items: baseline; }
+  #thresholdValue, #volumeValue { font-variant-numeric: tabular-nums; font-weight: 600; }
+  input[type=range] { width: 100%; margin: 12px 0 0; accent-color: var(--accent); }
+
+  /* Priority segmented control */
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 12px; }
+  .seg label { flex: 1; text-align: center; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; }
+  .seg span { display: block; padding: 8px 4px; font-size: .9rem; border-left: 1px solid var(--line); }
+  .seg label:first-child span { border-left: 0; }
+  .seg input:checked + span { background: var(--accent); color: #fff; }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  /* Log panel */
+  .log-head { display: flex; justify-content: space-between; align-items: baseline; margin: 28px 0 8px; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  .log {
+    padding: 6px 10px; min-height: 100px; max-height: 520px; overflow-y: auto;
+    font: 11.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .log .line { display: flex; gap: 6px; padding: 1px 0; }
+  .log time { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+  .log .mark { flex: none; width: 1.3em; text-align: center; }
+  .log .body { min-width: 0; }
+  .log .msg { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--log-other); }
+  .log .flagged .msg { color: var(--log-cat); }
+  .log .thumb {
+    display: block; width: 160px; max-width: 100%; height: auto; margin: 3px 0 4px;
+    border-radius: 4px; border: 1px solid var(--line);
+  }
+  .log .lvl-warn .msg { color: #b7791f; }
+  .log .lvl-error .msg { color: var(--error); }
+  .log .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>catBot</h1>
+  <div id="status">Loading…</div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <div class="label">System</div>
+        <div class="hint">Off ignores all deck motion</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="enabled" aria-label="System on"><span></span></label>
+    </div>
+
+    <div id="dependent">
+      <div class="row">
+        <div>
+          <div class="label">Use door status</div>
+          <div class="hint">On: alert only when the deck door is closed. Off: always alert.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="useDoorStatus" aria-label="Use door status"><span></span></label>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="label">AI detection</div>
+          <div class="hint">Off: every deck motion alerts, no animal check</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="useAI" aria-label="AI detection"><span></span></label>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="label">Save snapshots</div>
+          <div class="hint">Keep each deck crop in the snapshots folder</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="saveSnapshots" aria-label="Save snapshots"><span></span></label>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="label">Meowbell</div>
+          <div class="hint">Ring the meowbell when an animal is detected</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="meowbell" aria-label="Meowbell"><span></span></label>
+      </div>
+
+      <div class="row stack" id="thresholdRow">
+        <div class="slider-head">
+          <div>
+            <div class="label">Animal threshold</div>
+            <div class="hint">Higher = fewer, more certain alerts</div>
+          </div>
+          <div id="thresholdValue">–</div>
+        </div>
+        <input type="range" id="threshold" min="0" max="1" step="0.01" aria-label="Animal threshold">
+      </div>
+
+      <div class="row stack">
+        <div>
+          <div class="label">Pushover alert level</div>
+          <div class="hint">Low is quiet, High bypasses quiet hours</div>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="Pushover priority">
+          <label><input type="radio" name="priority" value="-1"><span>Low (−1)</span></label>
+          <label><input type="radio" name="priority" value="0"><span>Normal (0)</span></label>
+          <label><input type="radio" name="priority" value="1"><span>High (1)</span></label>
+        </div>
+      </div>
+
+      <div class="row stack">
+        <div class="slider-head">
+          <div>
+            <div class="label">Speaker volume</div>
+            <div class="hint">Volume for spoken alerts. All the way left uses the speaker's own default.</div>
+          </div>
+          <div id="volumeValue">–</div>
+        </div>
+        <input type="range" id="volume" min="-1" max="100" step="1" aria-label="Speaker volume">
+      </div>
+    </div>
+  </div>
+
+  <div class="log-head">
+    <h2>Log</h2>
+    <span id="logState" class="hint">Connecting…</span>
+  </div>
+  <div class="card log" id="log" aria-live="polite"></div>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $('status');
+
+  function setStatus(text, isError = false) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('error', isError);
+  }
+
+  function render(s) {
+    $('enabled').checked = s.enabled;
+    $('useDoorStatus').checked = s.useDoorStatus;
+    $('useAI').checked = s.useAI;
+    $('saveSnapshots').checked = s.saveSnapshots;
+    $('meowbell').checked = s.meowbell;
+    if (!sliding) { // don't yank the slider out from under someone dragging it
+      $('threshold').value = s.threshold;
+      $('thresholdValue').textContent = Number(s.threshold).toFixed(2);
+    }
+    document.querySelectorAll('input[name=priority]').forEach((r) => {
+      r.checked = Number(r.value) === s.priority;
+    });
+    if (!slidingVolume) {
+      $('volume').value = s.volume;
+      $('volumeValue').textContent = volumeLabel(s.volume);
+    }
+    $('dependent').classList.toggle('disabled', !s.enabled);
+    $('thresholdRow').classList.toggle('disabled', !s.useAI);
+  }
+
+  let sliding = false;
+  let slidingVolume = false;
+  const volumeLabel = (v) => (v < 0 ? 'Default' : String(v));
+  let saving = 0;
+
+  async function save(update) {
+    setStatus('Saving…');
+    saving++;
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(update),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || res.statusText);
+      render(body);
+      setStatus('Saved ' + new Date().toLocaleTimeString());
+    } catch (err) {
+      setStatus('Save failed: ' + err.message, true);
+      load(); // re-sync the controls with what the server actually has
+    } finally {
+      saving--;
+    }
+  }
+
+  // Backup for the live push: re-check every few seconds so remote changes always show up.
+  async function poll() {
+    if (saving || document.hidden) return;
+    try {
+      const res = await fetch('/api/settings', { cache: 'no-store' });
+      if (res.ok && !saving) render(await res.json());
+    } catch {
+      // server unreachable; the log panel already shows "Reconnecting…"
+    }
+  }
+  setInterval(poll, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+  async function load() {
+    try {
+      const res = await fetch('/api/settings');
+      render(await res.json());
+      setStatus('Changes save automatically');
+    } catch (err) {
+      setStatus('Could not reach catBot: ' + err.message, true);
+    }
+  }
+
+  for (const id of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell']) {
+    $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
+  }
+  $('threshold').addEventListener('input', (e) => {
+    sliding = true;
+    $('thresholdValue').textContent = Number(e.target.value).toFixed(2);
+  });
+  $('threshold').addEventListener('change', (e) => {
+    sliding = false;
+    save({ threshold: Number(e.target.value) });
+  });
+  document.querySelectorAll('input[name=priority]').forEach((r) =>
+    r.addEventListener('change', (e) => save({ priority: Number(e.target.value) })),
+  );
+  $('volume').addEventListener('input', (e) => {
+    slidingVolume = true;
+    $('volumeValue').textContent = volumeLabel(Number(e.target.value));
+  });
+  $('volume').addEventListener('change', (e) => {
+    slidingVolume = false;
+    save({ volume: Number(e.target.value) });
+  });
+
+  load();
+
+  // ---- Live log (server-sent events). Times shown in this browser's timezone. ----
+  const MAX_LINES = 20;
+  const logEl = $('log');
+
+  function formatTime(t) {
+    const d = new Date(t);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    return sameDay
+      ? d.toLocaleTimeString()
+      : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  }
+
+  function lineEl(entry) {
+    const row = document.createElement('div');
+    row.className = 'line lvl-' + entry.level + (entry.flag ? ' flagged' : ''); // prefixed: a bare "log" class would match the .log panel styles
+    const time = document.createElement('time');
+    time.dateTime = new Date(entry.t).toISOString();
+    time.textContent = formatTime(entry.t);
+    const mark = document.createElement('span');
+    mark.className = 'mark';
+    if (entry.flag) {
+      mark.textContent = '❗️';
+      mark.title = entry.camera;
+    }
+    const body = document.createElement('div');
+    body.className = 'body';
+    const msg = document.createElement('div');
+    msg.className = 'msg';
+    msg.textContent = entry.msg;
+    body.append(msg);
+    if (entry.img) {
+      // Small preview of the deck crop; click opens it full size.
+      const link = document.createElement('a');
+      link.href = `/api/snap/${entry.img}.jpg`;
+      link.target = '_blank';
+      const img = document.createElement('img');
+      img.className = 'thumb';
+      img.src = link.href;
+      img.alt = 'Deck west snapshot';
+      img.onload = () => { if (stick) logEl.scrollTop = logEl.scrollHeight; };
+      img.onerror = () => link.remove(); // expired from the server's memory
+      link.append(img);
+      body.append(link);
+    }
+    row.append(time, mark, body);
+    return row;
+  }
+
+  function showEmpty() {
+    if (!logEl.children.length) logEl.innerHTML = '<div class="empty">No log lines yet</div>';
+  }
+
+  // Follow new lines only while the user is at the bottom (not scrolled up reading).
+  let stick = true;
+  logEl.addEventListener('scroll', () => {
+    stick = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
+  });
+
+  function appendLines(entries, replace) {
+    if (replace) stick = true;
+    if (replace || logEl.querySelector('.empty')) logEl.replaceChildren();
+    for (const e of entries) logEl.append(lineEl(e));
+    while (logEl.children.length > MAX_LINES) logEl.firstChild.remove();
+    showEmpty();
+    if (stick) logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  const events = new EventSource('/api/logs');
+  events.addEventListener('backlog', (e) => appendLines(JSON.parse(e.data), true));
+  events.addEventListener('line', (e) => appendLines([JSON.parse(e.data)], false));
+  // Keeps the switches in sync with changes made from other tabs or the control API.
+  events.addEventListener('settings', (e) => { if (!saving) render(JSON.parse(e.data)); });
+  // If catBot restarts with a changed page, reload so this tab isn't running stale code.
+  let uiVersion = null;
+  events.addEventListener('hello', (e) => {
+    const { ui } = JSON.parse(e.data);
+    if (uiVersion && ui !== uiVersion) location.reload();
+    uiVersion = ui;
+  });
+  events.onopen = () => ($('logState').textContent = 'Live');
+  events.onerror = () => ($('logState').textContent = 'Reconnecting…');
+</script>
+</body>
+</html>

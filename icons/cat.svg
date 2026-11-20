@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Cat face only (transparent background). Used for the browser-tab favicon. -->
+  <g stroke="#5a3417" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+    <!-- ears -->
+    <path d="M92 236 L104 58 L232 150 Z" fill="#f4a259"/>
+    <path d="M420 236 L408 58 L280 150 Z" fill="#f4a259"/>
+    <!-- head -->
+    <ellipse cx="256" cy="292" rx="188" ry="158" fill="#f4a259"/>
+  </g>
+  <!-- inner ears -->
+  <path d="M120 196 L128 104 L196 154 Z" fill="#ffb3c1"/>
+  <path d="M392 196 L384 104 L316 154 Z" fill="#ffb3c1"/>
+  <!-- forehead stripes -->
+  <g fill="#d9823b">
+    <path d="M238 146 Q256 200 274 146 Z"/>
+    <path d="M196 156 Q214 196 226 150 Z"/>
+    <path d="M316 156 Q298 196 286 150 Z"/>
+  </g>
+  <!-- muzzle -->
+  <ellipse cx="256" cy="352" rx="92" ry="64" fill="#fff1e0"/>
+  <!-- blush -->
+  <ellipse cx="148" cy="338" rx="34" ry="20" fill="#ff8fa3" opacity=".55"/>
+  <ellipse cx="364" cy="338" rx="34" ry="20" fill="#ff8fa3" opacity=".55"/>
+  <!-- eyes -->
+  <ellipse cx="184" cy="276" rx="30" ry="36" fill="#2b1a0e"/>
+  <ellipse cx="328" cy="276" rx="30" ry="36" fill="#2b1a0e"/>
+  <circle cx="194" cy="262" r="11" fill="#fff"/>
+  <circle cx="338" cy="262" r="11" fill="#fff"/>
+  <circle cx="176" cy="290" r="5" fill="#fff"/>
+  <circle cx="320" cy="290" r="5" fill="#fff"/>
+  <!-- nose + mouth -->
+  <path d="M236 322 Q256 314 276 322 Q264 344 256 346 Q248 344 236 322 Z" fill="#ff6f91"/>
+  <path d="M256 346 Q256 368 232 372 M256 346 Q256 368 280 372"
+        fill="none" stroke="#5a3417" stroke-width="9" stroke-linecap="round"/>
+  <!-- whiskers -->
+  <g stroke="#5a3417" stroke-width="7" stroke-linecap="round" opacity=".8">
+    <path d="M150 360 L64 344"/><path d="M150 380 L66 392"/>
+    <path d="M362 360 L448 344"/><path d="M362 380 L446 392"/>
+  </g>
+</svg>

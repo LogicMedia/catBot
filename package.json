@@ -1,0 +1,16 @@
+{
+  "name": "catbot",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.2.0",
+    "mqtt": "^5.16.1",
+    "sharp": "^0.35.5"
+  }
+}
