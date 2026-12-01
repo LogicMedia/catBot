@@ -288,7 +288,7 @@ async function isDoorOpen() {
   }
 }
 
-// category: 'animal' | 'no_animal' | 'unchecked' (AI off). probability is null when AI is off.
+// category: 'animal' | 'no_animal' | 'unchecked' (AI off) | 'door_open' (AI skipped). probability is null when AI is off.
 async function saveCrop(jpeg, category, probability) {
   // Sorted into folders so you can review and tune the threshold.
   const dir = path.join(OUTPUT_DIR, category);
@@ -437,6 +437,11 @@ client.on('message', async (topic, payload, packet) => {
   busy = true;
   const s = { ...settings }; // use one consistent set of settings for this event
   try {
+    // Door already open: someone's there, so take one snapshot for the log but skip Gemini.
+    if (s.useDoorStatus && (await isDoorOpen())) {
+      await snapshotDoorOpen(s);
+      return;
+    }
     // Up to CHECK_ATTEMPTS snapshots, CHECK_INTERVAL_MS apart; stop at the first animal.
     for (let attempt = 1; attempt <= CHECK_ATTEMPTS; attempt++) {
       if (attempt > 1) {
@@ -466,6 +471,21 @@ function skipForDoor(what) {
 const CHECK_ATTEMPTS = 3;
 const CHECK_INTERVAL_MS = 2000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// One snapshot for the log (and snapshots/door_open, if saving), with no animal check or alert.
+async function snapshotDoorOpen(s) {
+  try {
+    const cropped = await captureAndCrop();
+    const file = s.saveSnapshots ? await saveCrop(cropped, 'door_open', null) : null;
+    record('log', `motion -> door open, AI check skipped, ${file ? `saved ${file}` : 'not saved'}`, {
+      camera: CAT_CAMERA,
+      flag: true,
+      img: keepSnap(cropped),
+    });
+  } catch (err) {
+    record('error', `Capture failed (door open): ${err.message}`, { camera: CAT_CAMERA, flag: true });
+  }
+}
 
 // One snapshot + animal check. Returns { cropped, probability } if an animal was found
 // (or AI is off, where any motion counts), otherwise null. Never throws.
@@ -497,7 +517,6 @@ async function checkOnce(s, attempt) {
   }
 }
 
-// Door status is checked at alert time, so it reflects the moment the animal was seen.
 // Shows the alert on the smartDial display. Not retained (the display ignores retained messages)
 // and QoS 0, so the broker doesn't hold alerts and show old ones when the display comes back online.
 function notifyDial(level) {
@@ -517,6 +536,7 @@ function notifyDial(level) {
 const ALERT_COOLDOWN_MS = Math.max(0, Number(ALERT_COOLDOWN) || 0) * 1000;
 let lastAlertAt = 0;
 
+// The door is checked again at alert time, in case it opened during the checks.
 async function alertIfDoorClosed(s, { cropped, probability }) {
   if (s.useDoorStatus && skipForDoor('no alert')) return; // door used during the checks
   const doorOpen = s.useDoorStatus ? await isDoorOpen() : false;

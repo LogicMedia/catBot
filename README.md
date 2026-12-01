@@ -10,10 +10,11 @@ When the camera reports motion over MQTT, catBot grabs a few snapshots and crops
 2. **Heartbeat for every camera.** Any motion calls `heartbeat()`, which logs it and posts to `HEARTBEAT_URL` if set. (I have a side process that will alert me after a period of time without any heartbeat calls)
 3. **The cat camera gets a closer look.** Only motion on `CAT_TOPIC` (default `/motion/deck_west`) goes further.
    - If the door opened or closed in the last `DOOR_COOLDOWN` seconds (default 8), the motion is skipped. This is usually someone letting the cat out. See [Door status over MQTT](#door-status-over-mqtt).
-   - catBot fetches a snapshot from `SNAPSHOT_URL` and crops it to the doorway: by default from (1334, 400) to (1920, 800), set by `CROP` in `.env`.
+   - If the door is open right now, catBot takes one snapshot for the log but skips the Gemini check and doesn't alert. See step 4 for how it finds out.
+   - Otherwise it fetches a snapshot from `SNAPSHOT_URL` and crops it to the doorway: by default from (1334, 400) to (1920, 800), set by `CROP` in `.env`.
    - It asks Gemini whether an animal is visible. If the answer's probability meets the **threshold**, it counts as an animal.
    - It tries up to **3 times, 2 seconds apart**, and stops at the first animal.
-4. **Door check.** If an animal is found, catBot checks whether the door is open and only alerts when it's closed.
+4. **Door check.** catBot checks whether the door is open when motion arrives (before asking Gemini), and again just before alerting. It only alerts when the door is closed.
    - It uses the door state from MQTT if it has received one.
    - Otherwise it asks the alarm panel (`ALARM_STATUS_URL`) about zone `DOOR_ZONE`. If the panel can't be reached, it assumes the door is closed.
    - It also checks the cooldown again, in case the door was used during the checks.
@@ -79,7 +80,7 @@ Changes save immediately to `settings.json`, which isn't committed. If you chang
 | System | Turns cat-camera processing on or off (heartbeats continue) |
 | Use door status | On: alert only when the door is closed, and skip motion within `DOOR_COOLDOWN` seconds of the door being used. Off: always alert. |
 | AI detection | Off: every cat-camera motion alerts, with no animal check |
-| Save snapshots | Keep each crop in `snapshots/animal`, `snapshots/no_animal` or `snapshots/unchecked` |
+| Save snapshots | Keep each crop in `snapshots/animal`, `snapshots/no_animal`, `snapshots/unchecked` (AI off) or `snapshots/door_open` (door open, AI skipped) |
 | Meowbell | Also call `atlasAlert()` (spoken alert) when alerting |
 | Animal threshold | 0.0–1.0. Higher means fewer, more certain alerts. |
 | Pushover alert level | −1 quiet, 0 normal, 1 high (bypasses quiet hours) |
