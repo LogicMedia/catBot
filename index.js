@@ -106,6 +106,7 @@ let settings = {
   priority: 0, // Pushover priority: -1, 0, or 1
   saveSnapshots: true, // write crops to OUTPUT_DIR
   meowbell: false, // call atlasAlert() on an animal detection
+  ring: true, // Pushover alert uses the custom 'meowbell' sound
   volume: -1, // say() volume 0–100; -1 = don't send, use the TTS server's default
   smartDial: 'info', // one of DIAL_LEVELS
 };
@@ -113,7 +114,7 @@ let settings = {
 // Validates a partial update; returns the cleaned fields or throws.
 function validateSettings(input) {
   const out = {};
-  for (const key of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell']) {
+  for (const key of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell', 'ring']) {
     if (key in input) {
       if (typeof input[key] !== 'boolean') throw new Error(`${key} must be true or false`);
       out[key] = input[key];
@@ -316,13 +317,14 @@ async function sendAPIHeartbeat(zone) {
 }
 
 // probability is null when AI detection is off (alerting on any motion).
-async function notifyAnimal(jpeg, probability, priority) {
+async function notifyAnimal(jpeg, probability, priority, ring) {
   if (!pushoverEnabled) return; // not configured (noted at startup)
   const form = new FormData();
   form.append('token', PUSHOVER_TOKEN);
   form.append('user', PUSHOVER_USER);
   form.append('priority', String(priority));
-  form.append('sound', 'meowbell'); // custom sound uploaded to the Pushover account
+  // Custom sound uploaded to the Pushover account. Ring off = no sound field, so the app's default sound plays.
+  if (ring) form.append('sound', 'meowbell');
   if (probability == null) {
     form.append('title', 'Motion at the door');
     form.append('message', `Motion at the door (${CAT_CAMERA_NAME}, AI detection off).`);
@@ -553,7 +555,7 @@ async function alertIfDoorClosed(s, { cropped, probability }) {
   lastAlertAt = Date.now();
   record('log', `${door}, alerting`, { camera: CAT_CAMERA, flag: true });
   await Promise.all([
-    notifyAnimal(cropped, probability, s.priority),
+    notifyAnimal(cropped, probability, s.priority, s.ring),
     notifyDial(s.smartDial),
     s.meowbell && atlasAlert().catch((err) => console.error('atlasAlert failed:', err.message)),
   ]);
@@ -578,6 +580,7 @@ const SWITCHES = {
   ai: 'useAI',
   snapshots: 'saveSnapshots',
   meowbell: 'meowbell',
+  ring: 'ring',
 };
 
 function statusReport() {

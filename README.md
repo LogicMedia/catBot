@@ -19,7 +19,7 @@ When the camera reports motion over MQTT, catBot grabs a few snapshots and crops
    - Otherwise it asks the alarm panel (`ALARM_STATUS_URL`) about zone `DOOR_ZONE`. If the panel can't be reached, it assumes the door is closed.
    - It also checks the cooldown again, in case the door was used during the checks.
 5. **Alerts.**
-   - A Pushover alert is sent at the chosen priority, with the `meowbell` sound and the cropped photo attached.
+   - A Pushover alert is sent at the chosen priority, with the cropped photo attached. If **Ring** is on, it uses the custom `meowbell` sound; otherwise your Pushover default sound.
    - If **Meowbell** is on, `atlasAlert()` also plays a spoken alert through the TTS server.
    - A notification is published to the smartDial display over MQTT, at the chosen level.
    - There's at most one alert every `ALERT_COOLDOWN` seconds (default 30). Animals found sooner are logged as `no alert: last alert 12.3s ago`.
@@ -81,7 +81,8 @@ Changes save immediately to `settings.json`, which isn't committed. If you chang
 | Use door status | On: alert only when the door is closed, and skip motion within `DOOR_COOLDOWN` seconds of the door being used. Off: always alert. |
 | AI detection | Off: every cat-camera motion alerts, with no animal check |
 | Save snapshots | Keep each crop in `snapshots/animal`, `snapshots/no_animal`, `snapshots/unchecked` (AI off) or `snapshots/door_open` (door open, AI skipped) |
-| Meowbell | Also call `atlasAlert()` (spoken alert) when alerting |
+| Meowbell: Announce | Also call `atlasAlert()` (spoken alert on the speaker) when alerting |
+| Meowbell: Ring | Use the custom `meowbell` sound on the Pushover alert. Off uses your Pushover default sound. |
 | Animal threshold | 0.0–1.0. Higher means fewer, more certain alerts. |
 | Pushover alert level | −1 quiet, 0 normal, 1 high (bypasses quiet hours) |
 | smartDial alert level | `off`, `whisper`, `info`, `warn` or `alert`. Off sends nothing to the display. |
@@ -131,6 +132,7 @@ There's no authentication, so anyone on the network can use it. A GET or POST wo
 /api/ai/on|off
 /api/snapshots/on|off
 /api/meowbell/on|off
+/api/ring/on|off
 /api/threshold/<0-1>
 /api/priority/<-1|0|1>
 /api/volume/<-1..100>
@@ -138,7 +140,7 @@ There's no authentication, so anyone on the network can use it. A GET or POST wo
 ```
 
 ```json
-{"system":"on","doorstatus":"on","ai":"on","snapshots":"on","meowbell":"off","threshold":0.65,"priority":0,"volume":-1,"smartdial":"info"}
+{"system":"on","doorstatus":"on","ai":"on","snapshots":"on","meowbell":"off","ring":"on","threshold":0.65,"priority":0,"volume":-1,"smartdial":"info"}
 ```
 
 A bad value returns `400` with an `error` message and changes nothing.

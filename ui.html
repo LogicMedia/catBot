@@ -42,6 +42,9 @@
   .label { font-weight: 600; }
   .hint { color: var(--muted); font-size: .85rem; }
   .disabled { opacity: .45; pointer-events: none; }
+  .pair { display: flex; gap: 14px; flex: none; }
+  .pair-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .pair-label { color: var(--muted); font-size: .75rem; }
 
   /* Toggle switch */
   .switch { position: relative; flex: none; width: 52px; height: 30px; }
@@ -136,9 +139,18 @@
       <div class="row">
         <div>
           <div class="label">Meowbell</div>
-          <div class="hint">Ring the meowbell when an animal is detected</div>
+          <div class="hint">Announce: spoken alert on the speaker. Ring: meowbell sound on the Pushover alert.</div>
         </div>
-        <label class="switch"><input type="checkbox" id="meowbell" aria-label="Meowbell"><span></span></label>
+        <div class="pair">
+          <div class="pair-item">
+            <label class="switch"><input type="checkbox" id="meowbell" aria-label="Meowbell announcement"><span></span></label>
+            <span class="pair-label">Announce</span>
+          </div>
+          <div class="pair-item">
+            <label class="switch"><input type="checkbox" id="ring" aria-label="Meowbell ring"><span></span></label>
+            <span class="pair-label">Ring</span>
+          </div>
+        </div>
       </div>
 
       <div class="row stack" id="thresholdRow">
@@ -213,6 +225,7 @@
     $('useAI').checked = s.useAI;
     $('saveSnapshots').checked = s.saveSnapshots;
     $('meowbell').checked = s.meowbell;
+    $('ring').checked = s.ring;
     if (!sliding) { // don't yank the slider out from under someone dragging it
       $('threshold').value = s.threshold;
       $('thresholdValue').textContent = Number(s.threshold).toFixed(2);
@@ -280,7 +293,7 @@
     }
   }
 
-  for (const id of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell']) {
+  for (const id of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell', 'ring']) {
     $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
   }
   $('threshold').addEventListener('input', (e) => {
