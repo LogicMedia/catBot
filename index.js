@@ -34,6 +34,7 @@ const {
   WEB_PORT = '8080',
   TTS_SERVER,
   HEARTBEAT_URL,
+  SMARTDIAL_TOPIC,
 } = process.env;
 
 // ---- Log capture: keeps the last LOG_LINES console lines and streams them to the web UI ----
@@ -77,6 +78,7 @@ if (!ai) console.warn('GEMINI_API_KEY not set: AI detection skipped (any deck mo
 if (!pushoverEnabled) console.warn('PUSHOVER_TOKEN/PUSHOVER_USER not set: Pushover alerts skipped');
 if (!TTS_SERVER) console.warn('TTS_SERVER not set: speak()/say() skipped');
 if (!HEARTBEAT_URL) console.warn('HEARTBEAT_URL not set: heartbeat posts skipped');
+if (!SMARTDIAL_TOPIC) console.warn('SMARTDIAL_TOPIC not set: smartDial notifications skipped');
 
 // ---- Runtime settings (edited from the web UI, persisted to settings.json) ----
 const SETTINGS_FILE = new URL('./settings.json', import.meta.url);
@@ -93,6 +95,9 @@ const ICONS = {
   '/apple-touch-icon-precomposed.png': ['apple-touch-icon.png', 'image/png'],
 };
 
+// smartDial notification levels, as the display's firmware names them; 'off' sends nothing.
+const DIAL_LEVELS = ['off', 'whisper', 'info', 'warn', 'alert'];
+
 let settings = {
   enabled: true, // whole system on/off
   useDoorStatus: true, // only alert when the door is closed
@@ -102,6 +107,7 @@ let settings = {
   saveSnapshots: true, // write crops to OUTPUT_DIR
   meowbell: false, // call atlasAlert() on an animal detection
   volume: -1, // say() volume 0–100; -1 = don't send, use the TTS server's default
+  smartDial: 'info', // one of DIAL_LEVELS
 };
 
 // Validates a partial update; returns the cleaned fields or throws.
@@ -127,6 +133,11 @@ function validateSettings(input) {
     const v = Number(input.volume);
     if (!Number.isInteger(v) || v < -1 || v > 100) throw new Error('volume must be a whole number from -1 to 100');
     out.volume = v;
+  }
+  if ('smartDial' in input) {
+    const level = input.smartDial === 'error' ? 'alert' : input.smartDial; // the display calls it "alert"
+    if (!DIAL_LEVELS.includes(level)) throw new Error(`smartDial must be one of: ${DIAL_LEVELS.join(', ')}`);
+    out.smartDial = level;
   }
   return out;
 }
@@ -487,6 +498,21 @@ async function checkOnce(s, attempt) {
 }
 
 // Door status is checked at alert time, so it reflects the moment the animal was seen.
+// Shows the alert on the smartDial display. Not retained (the display ignores retained messages)
+// and QoS 0, so the broker doesn't hold alerts and show old ones when the display comes back online.
+function notifyDial(level) {
+  if (!SMARTDIAL_TOPIC || level === 'off') return;
+  if (!client.connected) {
+    console.error('smartDial notification skipped: MQTT not connected');
+    return;
+  }
+  const message = { title: 'Cat Alert', body: 'A cat is at the door', level, icon: 'cat' };
+  client.publish(SMARTDIAL_TOPIC, JSON.stringify(message), { qos: 0, retain: false }, (err) => {
+    if (err) console.error('smartDial notification failed:', err.message);
+    else console.log(`smartDial notified (${level})`);
+  });
+}
+
 // At most one alert per ALERT_COOLDOWN seconds.
 const ALERT_COOLDOWN_MS = Math.max(0, Number(ALERT_COOLDOWN) || 0) * 1000;
 let lastAlertAt = 0;
@@ -508,6 +534,7 @@ async function alertIfDoorClosed(s, { cropped, probability }) {
   record('log', `${door}, alerting`, { camera: CAT_CAMERA, flag: true });
   await Promise.all([
     notifyAnimal(cropped, probability, s.priority),
+    notifyDial(s.smartDial),
     s.meowbell && atlasAlert().catch((err) => console.error('atlasAlert failed:', err.message)),
   ]);
 }
@@ -539,6 +566,7 @@ function statusReport() {
   out.threshold = settings.threshold;
   out.priority = settings.priority;
   out.volume = settings.volume;
+  out.smartdial = settings.smartDial;
   return out;
 }
 
@@ -556,6 +584,7 @@ function parseControlPath(pathname) {
   if (name === 'threshold') return validateSettings({ threshold: value === '' ? NaN : Number(value) });
   if (name === 'priority') return validateSettings({ priority: value === '' ? NaN : Number(value) });
   if (name === 'volume') return validateSettings({ volume: value === '' ? NaN : Number(value) });
+  if (name === 'smartdial') return validateSettings({ smartDial: value });
   return null;
 }
 

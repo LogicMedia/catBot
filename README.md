@@ -20,6 +20,7 @@ When the camera reports motion over MQTT, catBot grabs a few snapshots and crops
 5. **Alerts.**
    - A Pushover alert is sent at the chosen priority, with the `meowbell` sound and the cropped photo attached.
    - If **Meowbell** is on, `atlasAlert()` also plays a spoken alert through the TTS server.
+   - A notification is published to the smartDial display over MQTT, at the chosen level.
    - There's at most one alert every `ALERT_COOLDOWN` seconds (default 30). Animals found sooner are logged as `no alert: last alert 12.3s ago`.
 
 ## Setup
@@ -53,6 +54,7 @@ The settings page is then at `http://<host>:8080/`.
 | `TTS_SERVER` | Speaker server for `speak()`/`say()`, e.g. `http://atlas.lan:47145/alert/` | none |
 | `ALERT_COOLDOWN` | Minimum seconds between alerts. Animals seen sooner are logged but not alerted. `0` turns this off. | `30` |
 | `HEARTBEAT_URL` | Gets a POST on every motion event, with form fields `name` (`catBot`), `notes` (the MQTT topic) and `server` (hostname) | none |
+| `SMARTDIAL_TOPIC` | MQTT topic the smartDial display listens on for notifications, e.g. `smartdial/notify` | none |
 | `WEB_PORT` | Web UI port | `8080` |
 
 **Optional services:**
@@ -60,6 +62,7 @@ The settings page is then at `http://<host>:8080/`.
 - **No Pushover keys:** Pushover alerts are skipped.
 - **No `TTS_SERVER`:** spoken alerts are skipped.
 - **No `HEARTBEAT_URL`:** heartbeat posts are skipped.
+- **No `SMARTDIAL_TOPIC`:** smartDial notifications are skipped.
 
 catBot logs a notice at startup for each one that's missing.
 
@@ -80,6 +83,7 @@ Changes save immediately to `settings.json`, which isn't committed. If you chang
 | Meowbell | Also call `atlasAlert()` (spoken alert) when alerting |
 | Animal threshold | 0.0–1.0. Higher means fewer, more certain alerts. |
 | Pushover alert level | −1 quiet, 0 normal, 1 high (bypasses quiet hours) |
+| smartDial alert level | `off`, `whisper`, `info`, `warn` or `alert`. Off sends nothing to the display. |
 | Speaker volume | −1 uses the speaker's default; 0–100 sets the volume for `say()` |
 
 The page has favicons and an iPhone home-screen icon (in `icons/`), so "Add to Home Screen" shows the cat.
@@ -105,6 +109,16 @@ Retained messages give catBot the current state when it connects, but they don't
 
 Both only apply when **Use door status** is on.
 
+## smartDial display
+
+Alerts are published to `SMARTDIAL_TOPIC` as:
+
+```json
+{"title":"Cat Alert","body":"A cat is at the door","level":"info","icon":"cat"}
+```
+
+Messages aren't retained and use QoS 0, so a display that was offline doesn't show old alerts when it reconnects.
+
 ## Control API
 
 There's no authentication, so anyone on the network can use it. A GET or POST works, and every call returns the full state:
@@ -119,10 +133,11 @@ There's no authentication, so anyone on the network can use it. A GET or POST wo
 /api/threshold/<0-1>
 /api/priority/<-1|0|1>
 /api/volume/<-1..100>
+/api/smartdial/off|whisper|info|warn|alert   (error = alert)
 ```
 
 ```json
-{"system":"on","doorstatus":"on","ai":"on","snapshots":"on","meowbell":"off","threshold":0.65,"priority":0,"volume":-1}
+{"system":"on","doorstatus":"on","ai":"on","snapshots":"on","meowbell":"off","threshold":0.65,"priority":0,"volume":-1,"smartdial":"info"}
 ```
 
 A bad value returns `400` with an `error` message and changes nothing.

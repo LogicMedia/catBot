@@ -165,6 +165,20 @@
       </div>
 
       <div class="row stack">
+        <div>
+          <div class="label">smartDial alert level</div>
+          <div class="hint">Notification on the smartDial display</div>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="smartDial alert level">
+          <label><input type="radio" name="smartDial" value="off"><span>off</span></label>
+          <label><input type="radio" name="smartDial" value="whisper"><span>whisper</span></label>
+          <label><input type="radio" name="smartDial" value="info"><span>info</span></label>
+          <label><input type="radio" name="smartDial" value="warn"><span>warn</span></label>
+          <label><input type="radio" name="smartDial" value="alert"><span>alert</span></label>
+        </div>
+      </div>
+
+      <div class="row stack">
         <div class="slider-head">
           <div>
             <div class="label">Speaker volume</div>
@@ -205,6 +219,9 @@
     }
     document.querySelectorAll('input[name=priority]').forEach((r) => {
       r.checked = Number(r.value) === s.priority;
+    });
+    document.querySelectorAll('input[name=smartDial]').forEach((r) => {
+      r.checked = r.value === s.smartDial;
     });
     if (!slidingVolume) {
       $('volume').value = s.volume;
@@ -276,6 +293,9 @@
   });
   document.querySelectorAll('input[name=priority]').forEach((r) =>
     r.addEventListener('change', (e) => save({ priority: Number(e.target.value) })),
+  );
+  document.querySelectorAll('input[name=smartDial]').forEach((r) =>
+    r.addEventListener('change', (e) => save({ smartDial: e.target.value })),
   );
   $('volume').addEventListener('input', (e) => {
     slidingVolume = true;
