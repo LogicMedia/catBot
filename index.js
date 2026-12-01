@@ -106,7 +106,7 @@ let settings = {
   priority: 0, // Pushover priority: -1, 0, or 1
   saveSnapshots: true, // write crops to OUTPUT_DIR
   meowbell: false, // call atlasAlert() on an animal detection
-  ring: true, // Pushover alert uses the custom 'meowbell' sound
+  ring: false, // play the meowbell sound on the speaker (meowbell = Announce: say "Cat at the door")
   volume: -1, // say() volume 0–100; -1 = don't send, use the TTS server's default
   smartDial: 'info', // one of DIAL_LEVELS
 };
@@ -317,14 +317,13 @@ async function sendAPIHeartbeat(zone) {
 }
 
 // probability is null when AI detection is off (alerting on any motion).
-async function notifyAnimal(jpeg, probability, priority, ring) {
+async function notifyAnimal(jpeg, probability, priority) {
   if (!pushoverEnabled) return; // not configured (noted at startup)
   const form = new FormData();
   form.append('token', PUSHOVER_TOKEN);
   form.append('user', PUSHOVER_USER);
   form.append('priority', String(priority));
-  // Custom sound uploaded to the Pushover account. Ring off = no sound field, so the app's default sound plays.
-  if (ring) form.append('sound', 'meowbell');
+  form.append('sound', 'meowbell'); // custom sound uploaded to the Pushover account
   if (probability == null) {
     form.append('title', 'Motion at the door');
     form.append('message', `Motion at the door (${CAT_CAMERA_NAME}, AI detection off).`);
@@ -409,12 +408,15 @@ async function say(items, { volume, overrideVolume, force } = {}) {
   }
 }
 
-// Meowbell: called on an animal detection when the "meowbell" setting is on.
-async function atlasAlert() {
-  // TODO: implement
-  console.log('meowbell: atlasAlert()');
+// Meowbell on the speaker: called on an animal detection when Ring and/or Announce is on.
+// Ring plays the meowbell sound; Announce says "Cat at the door" (after the bell if both).
+async function atlasAlert({ ring, announce }) {
+  console.log(`meowbell: atlasAlert(${[ring && 'ring', announce && 'announce'].filter(Boolean).join(' + ')})`);
   // await speak("meowbell");
-  say([{ sound: 'meowbell' }, 'Cat at the door']); // volume comes from the web UI setting
+  const items = [];
+  if (ring) items.push({ sound: 'meowbell' });
+  if (announce) items.push('Cat at the door');
+  await say(items); // volume comes from the web UI setting
 
 }
 
@@ -555,9 +557,10 @@ async function alertIfDoorClosed(s, { cropped, probability }) {
   lastAlertAt = Date.now();
   record('log', `${door}, alerting`, { camera: CAT_CAMERA, flag: true });
   await Promise.all([
-    notifyAnimal(cropped, probability, s.priority, s.ring),
+    notifyAnimal(cropped, probability, s.priority),
     notifyDial(s.smartDial),
-    s.meowbell && atlasAlert().catch((err) => console.error('atlasAlert failed:', err.message)),
+    (s.ring || s.meowbell) &&
+      atlasAlert({ ring: s.ring, announce: s.meowbell }).catch((err) => console.error('atlasAlert failed:', err.message)),
   ]);
 }
 
