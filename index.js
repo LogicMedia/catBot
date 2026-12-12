@@ -26,8 +26,8 @@ const {
   PUSHOVER_TOKEN,
   PUSHOVER_USER,
   ALARM_STATUS_URL = 'http://alarmdecoder:10080/status',
-  DOOR_ZONE = '4',
-  DOOR_TOPIC = '/home/security/ad/+',
+  DOOR_ZONE,
+  DOOR_TOPIC,
   DOOR_COOLDOWN = '8',
   ALERT_COOLDOWN = '30',
   CROP,
@@ -35,6 +35,9 @@ const {
   TTS_SERVER,
   HEARTBEAT_URL,
   SMARTDIAL_TOPIC,
+  ALERT_MESSAGE = 'Cat at the door', // spoken by Announce, and the Pushover title/message
+  RING_SOUND = 'meowbell', // TTS server sound played by Ring
+  PUSHOVER_SOUND = 'meowbell', // Pushover sound name (built-in or uploaded to the account)
 } = process.env;
 
 // ---- Log capture: keeps the last LOG_LINES console lines and streams them to the web UI ----
@@ -78,6 +81,8 @@ if (!ai) console.warn('GEMINI_API_KEY not set: AI detection skipped (any deck mo
 if (!pushoverEnabled) console.warn('PUSHOVER_TOKEN/PUSHOVER_USER not set: Pushover alerts skipped');
 if (!TTS_SERVER) console.warn('TTS_SERVER not set: speak()/say() skipped');
 if (!HEARTBEAT_URL) console.warn('HEARTBEAT_URL not set: heartbeat posts skipped');
+const doorEnabled = Boolean(DOOR_ZONE);
+if (!doorEnabled) console.warn('DOOR_ZONE not set: door checks skipped (alerts regardless of the door)');
 if (!SMARTDIAL_TOPIC) console.warn('SMARTDIAL_TOPIC not set: smartDial notifications skipped');
 
 // ---- Runtime settings (edited from the web UI, persisted to settings.json) ----
@@ -323,14 +328,10 @@ async function notifyAnimal(jpeg, probability, priority) {
   form.append('token', PUSHOVER_TOKEN);
   form.append('user', PUSHOVER_USER);
   form.append('priority', String(priority));
-  form.append('sound', 'meowbell'); // custom sound uploaded to the Pushover account
-  if (probability == null) {
-    form.append('title', 'Motion at the door');
-    form.append('message', `Motion at the door (${CAT_CAMERA_NAME}, AI detection off).`);
-  } else {
-    form.append('title', 'Animal at the door');
-    form.append('message', `An animal is at the door (${CAT_CAMERA_NAME}, p=${probability.toFixed(2)}).`);
-  }
+  form.append('sound', PUSHOVER_SOUND);
+  form.append('title', ALERT_MESSAGE);
+  const detail = probability == null ? 'AI detection off' : `p=${probability.toFixed(2)}`;
+  form.append('message', `${ALERT_MESSAGE} (${CAT_CAMERA_NAME}, ${detail}).`);
   form.append('attachment', new Blob([jpeg], { type: 'image/jpeg' }), `${CAT_CAMERA}.jpg`);
   try {
     const res = await fetch('https://api.pushover.net/1/messages.json', {
@@ -356,7 +357,7 @@ client.on('connect', () => {
     if (err) console.error(`Subscribe to ${MQTT_TOPIC} failed:`, err.message);
     else console.log(`Subscribed to ${MQTT_TOPIC}`);
   });
-  if (DOOR_TOPIC) {
+  if (doorEnabled && DOOR_TOPIC) {
     client.subscribe(DOOR_TOPIC, (err) => {
       if (err) console.error(`Subscribe to ${DOOR_TOPIC} failed:`, err.message);
       else console.log(`Subscribed to ${DOOR_TOPIC}`);
@@ -409,13 +410,13 @@ async function say(items, { volume, overrideVolume, force } = {}) {
 }
 
 // Meowbell on the speaker: called on an animal detection when Ring and/or Announce is on.
-// Ring plays the meowbell sound; Announce says "Cat at the door" (after the bell if both).
+// Ring plays RING_SOUND; Announce says ALERT_MESSAGE (after the sound if both).
 async function atlasAlert({ ring, announce }) {
   console.log(`meowbell: atlasAlert(${[ring && 'ring', announce && 'announce'].filter(Boolean).join(' + ')})`);
   // await speak("meowbell");
   const items = [];
-  if (ring) items.push({ sound: 'meowbell' });
-  if (announce) items.push('Cat at the door');
+  if (ring) items.push({ sound: RING_SOUND });
+  if (announce) items.push(ALERT_MESSAGE);
   await say(items); // volume comes from the web UI setting
 
 }
@@ -429,17 +430,18 @@ function heartbeat(topic) {
 }
 
 client.on('message', async (topic, payload, packet) => {
-  if (DOOR_TOPIC && topicMatches(DOOR_TOPIC, topic)) return handleDoorMessage(topic, payload, packet.retain);
+  if (doorEnabled && DOOR_TOPIC && topicMatches(DOOR_TOPIC, topic)) return handleDoorMessage(topic, payload, packet.retain);
   if (payload.toString().trim() !== '1') return;
 
   heartbeat(topic);
 
   if (topic !== CAT_TOPIC) return;
   if (!settings.enabled) return; // system switched off in the web UI
-  if (settings.useDoorStatus && skipForDoor('motion skipped')) return;
+  const useDoor = settings.useDoorStatus && doorEnabled; // no DOOR_ZONE => door check off
+  if (useDoor && skipForDoor('motion skipped')) return;
   if (busy) return; // skip if a capture is already in progress
   busy = true;
-  const s = { ...settings }; // use one consistent set of settings for this event
+  const s = { ...settings, useDoorStatus: useDoor }; // one consistent set of settings for this event
   try {
     // Door already open: someone's there, so take one snapshot for the log but skip Gemini.
     if (s.useDoorStatus && (await isDoorOpen())) {

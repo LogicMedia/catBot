@@ -19,8 +19,8 @@ When the camera reports motion over MQTT, catBot grabs a few snapshots and crops
    - Otherwise it asks the alarm panel (`ALARM_STATUS_URL`) about zone `DOOR_ZONE`. If the panel can't be reached, it assumes the door is closed.
    - It also checks the cooldown again, in case the door was used during the checks.
 5. **Alerts.**
-   - A Pushover alert is sent at the chosen priority, with the custom `meowbell` sound and the cropped photo attached.
-   - If **Ring** and/or **Announce** is on, `atlasAlert()` plays the meowbell sound and/or says "Cat at the door" on the speaker through the TTS server.
+   - A Pushover alert is sent at the chosen priority, with the `PUSHOVER_SOUND` sound (default: the custom `meowbell`) and the cropped photo attached.
+   - If **Ring** and/or **Announce** is on, `atlasAlert()` plays `RING_SOUND` and/or says `ALERT_MESSAGE` on the speaker through the TTS server.
    - A notification is published to the smartDial display over MQTT, at the chosen level.
    - There's at most one alert every `ALERT_COOLDOWN` seconds (default 30). Animals found sooner are logged as `no alert: last alert 12.3s ago`.
 
@@ -49,20 +49,24 @@ The settings page is then at `http://<host>:8080/`.
 | `GEMINI_API_KEY` | Gemini key from [Google AI Studio](https://aistudio.google.com/api-keys) | none |
 | `ANIMAL_THRESHOLD` | Starting threshold until changed in the web UI | `0.65` |
 | `PUSHOVER_TOKEN`, `PUSHOVER_USER` | Pushover app token and user key | none |
-| `ALARM_STATUS_URL`, `DOOR_ZONE` | Alarm panel status endpoint (used until a door message arrives over MQTT) and the door's zone number | `http://alarmdecoder:10080/status`, `4` |
-| `DOOR_TOPIC` | MQTT topic with the door's alarm events (JSON, `fault` true = open, false = closed). Wildcards (`+`, `#`) work; only `DOOR_ZONE` events count. Must not be under `/motion/`. | `/alarmdecoder/zone4` |
+| `ALARM_STATUS_URL`, `DOOR_ZONE` | Alarm panel status endpoint (used until a door message arrives over MQTT) and the door's zone number | `http://alarmdecoder:10080/status`, none. Leave `DOOR_ZONE` unset to skip all door checks. |
+| `DOOR_TOPIC` | MQTT topic with the door's alarm events (JSON, `fault` true = open, false = closed). Wildcards (`+`, `#`) work; only `DOOR_ZONE` events count. Must not be under `/motion/`. | none |
 | `DOOR_COOLDOWN` | Seconds after the door opens or closes during which cat-camera motion is ignored. `0` turns this off. | `8` |
 | `TTS_SERVER` | Speaker server for `speak()`/`say()`, e.g. `http://atlas.lan:47145/alert/` | none |
 | `ALERT_COOLDOWN` | Minimum seconds between alerts. Animals seen sooner are logged but not alerted. `0` turns this off. | `30` |
 | `HEARTBEAT_URL` | Gets a POST on every motion event, with form fields `name` (`catBot`), `notes` (the MQTT topic) and `server` (hostname) | none |
 | `SMARTDIAL_TOPIC` | MQTT topic the smartDial display listens on for notifications, e.g. `smartdial/notify` | none |
 | `WEB_PORT` | Web UI port | `8080` |
+| `ALERT_MESSAGE` | Spoken by Announce, and used as the Pushover title and message | `Cat at the door` |
+| `RING_SOUND` | TTS server sound played by Ring | `meowbell` |
+| `PUSHOVER_SOUND` | Pushover notification sound (built-in name or custom upload) | `meowbell` |
 
 **Optional services:**
 - **No `GEMINI_API_KEY`:** AI detection is skipped, so any cat-camera motion counts as an animal.
 - **No Pushover keys:** Pushover alerts are skipped.
 - **No `TTS_SERVER`:** spoken alerts are skipped.
 - **No `HEARTBEAT_URL`:** heartbeat posts are skipped.
+- **No `DOOR_ZONE`:** door checks are skipped (no door topic, no alarm panel, no cooldown), so it alerts regardless of the door.
 - **No `SMARTDIAL_TOPIC`:** smartDial notifications are skipped.
 
 catBot logs a notice at startup for each one that's missing.
