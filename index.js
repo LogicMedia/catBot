@@ -108,6 +108,14 @@ const iconFile = (file) =>
     ? new URL(file === 'cat.svg' ? 'favicon.svg' : file, ICON_OVERRIDE)
     : new URL(`./icons/${file}`, import.meta.url);
 
+// Fingerprint of the icon set in use, added to the icon links in ui.html as ?v=…, so a different
+// set (or a redrawn icon) gets new URLs and browsers and iOS don't keep showing a cached one.
+const ICON_VERSION = createHash('sha1')
+  .update(await fs.readFile(iconFile('apple-touch-icon.png')))
+  .update(await fs.readFile(iconFile('favicon-32.png')))
+  .digest('hex')
+  .slice(0, 10);
+
 // ---- Runtime settings (edited from the web UI, persisted to settings.json) ----
 const SETTINGS_FILE = new URL('./settings.json', import.meta.url);
 const UI_FILE = new URL('./ui.html', import.meta.url);
@@ -735,13 +743,16 @@ const web = http.createServer(async (req, res) => {
   };
   try {
     if (req.method === 'GET' && req.url === '/') {
-      const page = (await fs.readFile(UI_FILE, 'utf8')).replaceAll('{{BRAND}}', BRAND_HTML);
+      const page = (await fs.readFile(UI_FILE, 'utf8')).replaceAll('{{BRAND}}', BRAND_HTML).replaceAll('{{ICON_VERSION}}', ICON_VERSION);
       return send(200, page, 'text/html; charset=utf-8');
     }
     const icon = req.method === 'GET' && ICONS[req.url.split('?')[0]];
     if (icon) {
       const [file, type] = icon;
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=604800' });
+      // Versioned links (?v=…) can be cached for good; bare URLs, which iOS also asks for on its
+      // own, are rechecked so switching FAVICON shows up straight away.
+      const cache = /[?&]v=/.test(req.url) ? 'public, max-age=31536000, immutable' : 'no-cache';
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': cache });
       return res.end(await fs.readFile(iconFile(file)));
     }
     const snap = req.method === 'GET' && req.url.match(/^\/api\/snap\/(\d+)\.jpg$/);
