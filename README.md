@@ -58,6 +58,7 @@ The settings page is then at `http://<host>:8080/`.
 | `SMARTDIAL_TOPIC` | MQTT topic the smartDial display listens on for notifications, e.g. `smartdial/notify` | none |
 | `WEB_PORT` | Web UI port | `8080` |
 | `BRAND_NAME` | Name shown on the web UI (page title, heading, home-screen name) | `catBot` |
+| `FAVICON` | Icon set to use instead of the cat: the name of a folder in `icons/`, e.g. `raccoon` | none (the cat) |
 | `ALERT_MESSAGE` | Spoken by Announce, and used as the Pushover title and message | `Cat at the door` |
 | `RING_SOUND` | TTS server sound played by Ring | `meowbell` |
 | `PUSHOVER_SOUND` | Pushover notification sound (built-in name or custom upload) | `meowbell` |
@@ -83,6 +84,8 @@ Changes save immediately to `settings.json`, which isn't committed. If you chang
 | Setting | What it does |
 |---|---|
 | System | Turns cat-camera processing on or off (heartbeats continue) |
+| Schedule | On: System runs only during the operating hours. Outside them it acts as if System were off: no snapshots, AI checks or alerts. It never changes the System switch itself. |
+| Operating hours | Start and end, 24-hour `HH:MM`, in the server's local time. The start minute is included and the end minute isn't. An end before the start (`20:00`–`06:00`) runs past midnight; the same start and end means all day. |
 | Use door status | On: alert only when the door is closed, and skip motion within `DOOR_COOLDOWN` seconds of the door being used. Off: always alert. |
 | AI detection | Off: every cat-camera motion alerts, with no animal check |
 | Save snapshots | Keep each crop in `snapshots/animal`, `snapshots/no_animal`, `snapshots/unchecked` (AI off) or `snapshots/door_open` (door open, AI skipped) |
@@ -142,10 +145,12 @@ There's no authentication, so anyone on the network can use it. A GET or POST wo
 /api/priority/<-1|0|1>
 /api/volume/<-1..100>
 /api/smartdial/off|whisper|info|warn|alert   (error = alert)
+/api/schedule/on|off
+/api/hours/<HH:MM-HH:MM>                 e.g. /api/hours/06:00-22:00
 ```
 
 ```json
-{"system":"on","doorstatus":"on","ai":"on","snapshots":"on","meowbell":"off","ring":"off","threshold":0.65,"priority":0,"volume":-1,"smartdial":"info"}
+{"system":"on","doorstatus":"on","ai":"on","snapshots":"on","meowbell":"off","ring":"off","schedule":"off","threshold":0.65,"priority":0,"volume":-1,"smartdial":"info","hours":"06:00-22:00","inhours":true}
 ```
 
 A bad value returns `400` with an `error` message and changes nothing.
@@ -164,7 +169,7 @@ The web page also uses these internal endpoints:
 |---|---|
 | `index.js` | Everything: MQTT, detection, alerts, web server |
 | `ui.html` | The settings and log page |
-| `icons/` | `cat.svg` (the source) and the rendered favicons and home-screen icon |
+| `icons/` | `cat.svg` (the source) and the rendered favicons and home-screen icon. `icons/raccoon/` holds the raccoon set (`favicon.svg` is its source), used when `FAVICON=raccoon`. |
 | `.env.example` | Template for `.env` |
 
 ## Running it permanently

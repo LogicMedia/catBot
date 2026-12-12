@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Raccoon face only (transparent background). Used for the browser-tab favicon when FAVICON=raccoon. -->
+  <g stroke="#2a2a30" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+    <!-- ears -->
+    <ellipse cx="128" cy="134" rx="62" ry="80" transform="rotate(-28 128 134)" fill="#ecebee"/>
+    <ellipse cx="384" cy="134" rx="62" ry="80" transform="rotate(28 384 134)" fill="#ecebee"/>
+    <!-- cheek tufts -->
+    <path d="M96 258 L22 336 L104 372 Z" fill="#9a9ca4"/>
+    <path d="M416 258 L490 336 L408 372 Z" fill="#9a9ca4"/>
+    <!-- head -->
+    <ellipse cx="256" cy="296" rx="190" ry="160" fill="#9a9ca4"/>
+  </g>
+  <!-- inner ears -->
+  <ellipse cx="134" cy="142" rx="32" ry="48" transform="rotate(-28 134 142)" fill="#5c5e66"/>
+  <ellipse cx="378" cy="142" rx="32" ry="48" transform="rotate(28 378 142)" fill="#5c5e66"/>
+  <!-- forehead stripe -->
+  <path d="M232 142 Q256 134 280 142 L268 300 L244 300 Z" fill="#5c5e66"/>
+  <!-- white brows -->
+  <ellipse cx="166" cy="232" rx="66" ry="30" transform="rotate(-14 166 232)" fill="#f6f6f8"/>
+  <ellipse cx="346" cy="232" rx="66" ry="30" transform="rotate(14 346 232)" fill="#f6f6f8"/>
+  <!-- bandit mask -->
+  <path d="M74 300 Q112 244 190 252 Q238 258 256 292 Q274 258 322 252 Q400 244 438 300
+           Q404 344 330 336 Q284 330 256 336 Q228 330 182 336 Q108 344 74 300 Z" fill="#26262c"/>
+  <!-- muzzle -->
+  <ellipse cx="256" cy="372" rx="94" ry="62" fill="#f6f6f8"/>
+  <!-- eyes -->
+  <ellipse cx="184" cy="290" rx="27" ry="31" fill="#0c0c0f" stroke="#55575f" stroke-width="5"/>
+  <ellipse cx="328" cy="290" rx="27" ry="31" fill="#0c0c0f" stroke="#55575f" stroke-width="5"/>
+  <circle cx="194" cy="277" r="11" fill="#fff"/>
+  <circle cx="338" cy="277" r="11" fill="#fff"/>
+  <circle cx="176" cy="302" r="5" fill="#fff"/>
+  <circle cx="320" cy="302" r="5" fill="#fff"/>
+  <!-- nose + mouth -->
+  <path d="M228 342 Q256 330 284 342 Q272 368 256 370 Q240 368 228 342 Z" fill="#26262c"/>
+  <path d="M256 370 Q256 392 232 396 M256 370 Q256 392 280 396"
+        fill="none" stroke="#2a2a30" stroke-width="9" stroke-linecap="round"/>
+</svg>

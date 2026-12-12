@@ -95,6 +95,16 @@
   .log .lvl-warn .msg { color: #b7791f; }
   .log .lvl-error .msg { color: var(--error); }
   .log .empty { color: var(--muted); }
+
+  /* Operating hours */
+  .hours { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .hours input {
+    width: 5.5em; padding: 6px 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: center;
+    color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  }
+  .hours input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hours input.invalid { border-color: var(--error); outline-color: var(--error); }
+  #scheduleState.outside { color: var(--error); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -112,6 +122,27 @@
     </div>
 
     <div id="dependent">
+      <div class="row">
+        <div>
+          <div class="label">Schedule</div>
+          <div class="hint">Run only during operating hours. Outside them, nothing is checked or alerted.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="schedule" aria-label="Use schedule"><span></span></label>
+      </div>
+
+      <div class="row stack" id="hoursRow">
+        <div>
+          <div class="label">Operating hours</div>
+          <div class="hint">24-hour, server time (now <span id="serverTime">–</span>). An end before the start runs past midnight.</div>
+        </div>
+        <div class="hours">
+          <input type="text" id="scheduleStart" inputmode="numeric" maxlength="5" placeholder="HH:MM" aria-label="Start time">
+          <span>to</span>
+          <input type="text" id="scheduleEnd" inputmode="numeric" maxlength="5" placeholder="HH:MM" aria-label="End time">
+          <span id="scheduleState" class="hint"></span>
+        </div>
+      </div>
+
       <div class="row">
         <div>
           <div class="label">Use door status</div>
@@ -240,6 +271,17 @@
       $('volume').value = s.volume;
       $('volumeValue').textContent = volumeLabel(s.volume);
     }
+    $('schedule').checked = s.schedule;
+    for (const id of ['scheduleStart', 'scheduleEnd']) {
+      if (document.activeElement !== $(id)) { // don't overwrite what someone is typing
+        $(id).value = s[id];
+        $(id).classList.remove('invalid');
+      }
+    }
+    $('serverTime').textContent = s.serverTime;
+    $('scheduleState').textContent = s.inHours ? 'Running now' : 'Outside hours: off';
+    $('scheduleState').classList.toggle('outside', !s.inHours);
+    $('hoursRow').classList.toggle('disabled', !s.schedule);
     $('dependent').classList.toggle('disabled', !s.enabled);
     $('thresholdRow').classList.toggle('disabled', !s.useAI);
   }
@@ -293,8 +335,24 @@
     }
   }
 
-  for (const id of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell', 'ring']) {
+  for (const id of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell', 'ring', 'schedule']) {
     $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
+  }
+  // Times: accept 6:00, 0600 or 06:00; save when the field is left or Enter is pressed.
+  function normalizeTime(text) {
+    const m = text.trim().match(/^(\d{1,2}):?(\d{2})$/);
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+    return m[1].padStart(2, '0') + ':' + m[2];
+  }
+  for (const id of ['scheduleStart', 'scheduleEnd']) {
+    $(id).addEventListener('change', (e) => {
+      const value = normalizeTime(e.target.value);
+      e.target.classList.toggle('invalid', !value);
+      if (!value) return setStatus('Times are 24-hour, like 06:00 or 22:30', true);
+      e.target.value = value;
+      save({ [id]: value });
+    });
+    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   }
   $('threshold').addEventListener('input', (e) => {
     sliding = true;

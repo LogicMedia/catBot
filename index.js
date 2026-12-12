@@ -39,6 +39,7 @@ const {
   RING_SOUND = 'meowbell', // TTS server sound played by Ring
   PUSHOVER_SOUND = 'meowbell', // Pushover sound name (built-in or uploaded to the account)
   BRAND_NAME = 'catBot', // name shown on the web UI
+  FAVICON, // optional icon set in icons/<name>/ (e.g. raccoon) served in place of the cat
 } = process.env;
 
 // ---- Log capture: keeps the last LOG_LINES console lines and streams them to the web UI ----
@@ -89,6 +90,24 @@ if (!SMARTDIAL_TOPIC) console.warn('SMARTDIAL_TOPIC not set: smartDial notificat
 // BRAND_NAME, escaped for the {{BRAND}} placeholders in ui.html.
 const BRAND_HTML = BRAND_NAME.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+// Icons come from icons/ (the cat), or from icons/<FAVICON>/ when that folder exists.
+// The cat's SVG is icons/cat.svg; in an override folder it's favicon.svg. Other names are the same.
+const ICON_OVERRIDE = await (async () => {
+  if (!FAVICON) return null;
+  const dir = new URL(`./icons/${FAVICON}/`, import.meta.url);
+  const ok = /^[a-z0-9_-]+$/i.test(FAVICON) && (await fs.stat(dir).then((st) => st.isDirectory(), () => false));
+  if (!ok) {
+    console.warn(`FAVICON=${FAVICON}: no icons/${FAVICON}/ folder, using the default cat icons`);
+    return null;
+  }
+  console.log(`FAVICON=${FAVICON}: serving icons from icons/${FAVICON}/`);
+  return dir;
+})();
+const iconFile = (file) =>
+  ICON_OVERRIDE
+    ? new URL(file === 'cat.svg' ? 'favicon.svg' : file, ICON_OVERRIDE)
+    : new URL(`./icons/${file}`, import.meta.url);
+
 // ---- Runtime settings (edited from the web UI, persisted to settings.json) ----
 const SETTINGS_FILE = new URL('./settings.json', import.meta.url);
 const UI_FILE = new URL('./ui.html', import.meta.url);
@@ -118,12 +137,39 @@ let settings = {
   ring: false, // play the meowbell sound on the speaker (meowbell = Announce: say "Cat at the door")
   volume: -1, // say() volume 0–100; -1 = don't send, use the TTS server's default
   smartDial: 'info', // one of DIAL_LEVELS
+  schedule: false, // only run during operating hours (scheduleStart–scheduleEnd, server time)
+  scheduleStart: '06:00', // 24-hour HH:MM
+  scheduleEnd: '22:00', // HH:MM; earlier than start = runs past midnight; same as start = all day
 };
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const minutesOf = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+
+// True if the schedule is off, or `now` (server local time) is inside the operating hours.
+// The start minute is inside, the end minute is not.
+function withinHours(s, now = new Date()) {
+  if (!s.schedule) return true;
+  const t = now.getHours() * 60 + now.getMinutes();
+  const start = minutesOf(s.scheduleStart);
+  const end = minutesOf(s.scheduleEnd);
+  if (start === end) return true;
+  return start < end ? t >= start && t < end : t >= start || t < end;
+}
+
+// Whether cat-camera motion is being processed right now: System on and inside operating hours.
+const running = (s = settings) => s.enabled && withinHours(s);
+
+// Settings as sent to the web page: the saved ones plus the live schedule state and server time.
+function publicSettings() {
+  const now = new Date();
+  const serverTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return { ...settings, inHours: withinHours(settings, now), serverTime };
+}
 
 // Validates a partial update; returns the cleaned fields or throws.
 function validateSettings(input) {
   const out = {};
-  for (const key of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell', 'ring']) {
+  for (const key of ['enabled', 'useDoorStatus', 'useAI', 'saveSnapshots', 'meowbell', 'ring', 'schedule']) {
     if (key in input) {
       if (typeof input[key] !== 'boolean') throw new Error(`${key} must be true or false`);
       out[key] = input[key];
@@ -143,6 +189,13 @@ function validateSettings(input) {
     const v = Number(input.volume);
     if (!Number.isInteger(v) || v < -1 || v > 100) throw new Error('volume must be a whole number from -1 to 100');
     out.volume = v;
+  }
+  for (const key of ['scheduleStart', 'scheduleEnd']) {
+    if (key in input) {
+      const v = String(input[key]).trim();
+      if (!HHMM.test(v)) throw new Error(`${key} must be a 24-hour time like 06:00 or 22:30`);
+      out[key] = v;
+    }
   }
   if ('smartDial' in input) {
     const level = input.smartDial === 'error' ? 'alert' : input.smartDial; // the display calls it "alert"
@@ -440,7 +493,7 @@ client.on('message', async (topic, payload, packet) => {
   heartbeat(topic);
 
   if (topic !== CAT_TOPIC) return;
-  if (!settings.enabled) return; // system switched off in the web UI
+  if (!running()) return; // system switched off in the web UI, or outside operating hours
   const useDoor = settings.useDoorStatus && doorEnabled; // no DOOR_ZONE => door check off
   if (useDoor && skipForDoor('motion skipped')) return;
   if (busy) return; // skip if a capture is already in progress
@@ -456,7 +509,7 @@ client.on('message', async (topic, payload, packet) => {
     for (let attempt = 1; attempt <= CHECK_ATTEMPTS; attempt++) {
       if (attempt > 1) {
         await sleep(CHECK_INTERVAL_MS);
-        if (!settings.enabled) break; // system switched off mid-sequence
+        if (!running()) break; // switched off, or operating hours ended, mid-sequence
       }
       const found = await checkOnce(s, attempt);
       if (found) {
@@ -548,6 +601,10 @@ let lastAlertAt = 0;
 
 // The door is checked again at alert time, in case it opened during the checks.
 async function alertIfDoorClosed(s, { cropped, probability }) {
+  if (!running()) {
+    record('log', 'no alert: system off or outside operating hours', { camera: CAT_CAMERA, flag: true });
+    return;
+  }
   if (s.useDoorStatus && skipForDoor('no alert')) return; // door used during the checks
   const doorOpen = s.useDoorStatus ? await isDoorOpen() : false;
   const door = s.useDoorStatus ? `door ${doorOpen ? 'open' : 'closed'}` : 'door check off';
@@ -578,7 +635,26 @@ async function applySettings(update) {
   settings = { ...settings, ...update };
   await saveSettings();
   console.log('settings updated:', JSON.stringify(update));
-  for (const res of logClients) res.write(`event: settings\ndata: ${JSON.stringify(settings)}\n\n`);
+  broadcastSettings();
+  checkSchedule();
+}
+
+function broadcastSettings() {
+  for (const res of logClients) res.write(`event: settings\ndata: ${JSON.stringify(publicSettings())}\n\n`);
+}
+
+// Logs when operating hours start or end, and updates open pages. Checked every 15 seconds.
+let wasInHours = withinHours(settings);
+function checkSchedule() {
+  const now = withinHours(settings);
+  if (now === wasInHours) return;
+  wasInHours = now;
+  console.log(`schedule: ${now ? 'inside' : 'outside'} operating hours (${settings.scheduleStart}–${settings.scheduleEnd})`);
+  broadcastSettings();
+}
+setInterval(checkSchedule, 15_000);
+if (settings.schedule) {
+  console.log(`schedule: ${settings.scheduleStart}–${settings.scheduleEnd}, now ${wasInHours ? 'inside' : 'outside'} operating hours`);
 }
 
 // ---- Simple control API: /api/<name>/on|off, /api/threshold/<0-1>, /api/priority/<-1|0|1> ----
@@ -590,6 +666,7 @@ const SWITCHES = {
   snapshots: 'saveSnapshots',
   meowbell: 'meowbell',
   ring: 'ring',
+  schedule: 'schedule',
 };
 
 function statusReport() {
@@ -599,6 +676,8 @@ function statusReport() {
   out.priority = settings.priority;
   out.volume = settings.volume;
   out.smartdial = settings.smartDial;
+  out.hours = `${settings.scheduleStart}-${settings.scheduleEnd}`;
+  out.inhours = withinHours(settings);
   return out;
 }
 
@@ -617,6 +696,10 @@ function parseControlPath(pathname) {
   if (name === 'priority') return validateSettings({ priority: value === '' ? NaN : Number(value) });
   if (name === 'volume') return validateSettings({ volume: value === '' ? NaN : Number(value) });
   if (name === 'smartdial') return validateSettings({ smartDial: value });
+  if (name === 'hours') {
+    const [scheduleStart, scheduleEnd = ''] = value.split('-');
+    return validateSettings({ scheduleStart, scheduleEnd });
+  }
   return null;
 }
 
@@ -636,7 +719,7 @@ const web = http.createServer(async (req, res) => {
       .catch(() => 'unknown');
     res.write(`event: hello\ndata: ${JSON.stringify({ ui })}\n\n`);
     res.write(`event: backlog\ndata: ${JSON.stringify(logBuffer)}\n\n`);
-    res.write(`event: settings\ndata: ${JSON.stringify(settings)}\n\n`);
+    res.write(`event: settings\ndata: ${JSON.stringify(publicSettings())}\n\n`);
     logClients.add(res);
     const keepAlive = setInterval(() => res.write(': ping\n\n'), 25_000);
     req.on('close', () => {
@@ -659,7 +742,7 @@ const web = http.createServer(async (req, res) => {
     if (icon) {
       const [file, type] = icon;
       res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=604800' });
-      return res.end(await fs.readFile(new URL(`./icons/${file}`, import.meta.url)));
+      return res.end(await fs.readFile(iconFile(file)));
     }
     const snap = req.method === 'GET' && req.url.match(/^\/api\/snap\/(\d+)\.jpg$/);
     if (snap) {
@@ -668,7 +751,7 @@ const web = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
       return res.end(jpeg);
     }
-    if (req.url === '/api/settings' && req.method === 'GET') return send(200, settings);
+    if (req.url === '/api/settings' && req.method === 'GET') return send(200, publicSettings());
     if (req.url === '/api/settings' && req.method === 'PUT') {
       let body = '';
       for await (const chunk of req) {
@@ -682,7 +765,7 @@ const web = http.createServer(async (req, res) => {
         return send(400, { error: err.message });
       }
       await applySettings(update);
-      return send(200, settings);
+      return send(200, publicSettings());
     }
 
     // Control API (GET or POST, no auth): returns every option's state.
