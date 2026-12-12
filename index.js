@@ -38,6 +38,7 @@ const {
   ALERT_MESSAGE = 'Cat at the door', // spoken by Announce, and the Pushover title/message
   RING_SOUND = 'meowbell', // TTS server sound played by Ring
   PUSHOVER_SOUND = 'meowbell', // Pushover sound name (built-in or uploaded to the account)
+  BRAND_NAME = 'catBot', // name shown on the web UI
 } = process.env;
 
 // ---- Log capture: keeps the last LOG_LINES console lines and streams them to the web UI ----
@@ -84,6 +85,9 @@ if (!HEARTBEAT_URL) console.warn('HEARTBEAT_URL not set: heartbeat posts skipped
 const doorEnabled = Boolean(DOOR_ZONE);
 if (!doorEnabled) console.warn('DOOR_ZONE not set: door checks skipped (alerts regardless of the door)');
 if (!SMARTDIAL_TOPIC) console.warn('SMARTDIAL_TOPIC not set: smartDial notifications skipped');
+
+// BRAND_NAME, escaped for the {{BRAND}} placeholders in ui.html.
+const BRAND_HTML = BRAND_NAME.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---- Runtime settings (edited from the web UI, persisted to settings.json) ----
 const SETTINGS_FILE = new URL('./settings.json', import.meta.url);
@@ -193,12 +197,12 @@ async function detectAnimal(jpeg) {
     questions: {
       has_animal: {
         type: 'noul',
-        instructions: 'Is there an animal visible in this image?',
+        instructions: 'Is there an animal other than a bird visible in this image? Birds do not count.',
         criteria: {
           true_description:
-            'A cat, dog, raccoon, squirrel, bird, or any other animal is visible, even partially.',
+            'A cat, dog, raccoon, squirrel, or any other non-bird animal is visible, even partially.',
           false_description:
-            'No animal: only the deck, furniture, plants, shadows, lighting changes, or people.',
+            'No animal other than birds: only birds, the deck, furniture, plants, shadows, lighting changes, or people.',
         },
       },
     },
@@ -648,7 +652,8 @@ const web = http.createServer(async (req, res) => {
   };
   try {
     if (req.method === 'GET' && req.url === '/') {
-      return send(200, await fs.readFile(UI_FILE), 'text/html; charset=utf-8');
+      const page = (await fs.readFile(UI_FILE, 'utf8')).replaceAll('{{BRAND}}', BRAND_HTML);
+      return send(200, page, 'text/html; charset=utf-8');
     }
     const icon = req.method === 'GET' && ICONS[req.url.split('?')[0]];
     if (icon) {

@@ -57,6 +57,7 @@ The settings page is then at `http://<host>:8080/`.
 | `HEARTBEAT_URL` | Gets a POST on every motion event, with form fields `name` (`catBot`), `notes` (the MQTT topic) and `server` (hostname) | none |
 | `SMARTDIAL_TOPIC` | MQTT topic the smartDial display listens on for notifications, e.g. `smartdial/notify` | none |
 | `WEB_PORT` | Web UI port | `8080` |
+| `BRAND_NAME` | Name shown on the web UI (page title, heading, home-screen name) | `catBot` |
 | `ALERT_MESSAGE` | Spoken by Announce, and used as the Pushover title and message | `Cat at the door` |
 | `RING_SOUND` | TTS server sound played by Ring | `meowbell` |
 | `PUSHOVER_SOUND` | Pushover notification sound (built-in name or custom upload) | `meowbell` |

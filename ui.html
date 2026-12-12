@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>catBot Settings</title>
+<title>{{BRAND}} Settings</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon-16.png" type="image/png" sizes="16x16">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
-<meta name="apple-mobile-web-app-title" content="catBot">
+<meta name="apple-mobile-web-app-title" content="{{BRAND}}">
 <style>
   :root {
     --bg: #f4f4f1; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66;
@@ -99,7 +99,7 @@
 </head>
 <body>
 <main>
-  <h1>catBot</h1>
+  <h1>{{BRAND}}</h1>
   <div id="status">Loading…</div>
 
   <div class="card">
@@ -289,7 +289,7 @@
       render(await res.json());
       setStatus('Changes save automatically');
     } catch (err) {
-      setStatus('Could not reach catBot: ' + err.message, true);
+      setStatus('Could not reach ' + document.querySelector('h1').textContent + ': ' + err.message, true);
     }
   }
 
@@ -393,7 +393,7 @@
   events.addEventListener('line', (e) => appendLines([JSON.parse(e.data)], false));
   // Keeps the switches in sync with changes made from other tabs or the control API.
   events.addEventListener('settings', (e) => { if (!saving) render(JSON.parse(e.data)); });
-  // If catBot restarts with a changed page, reload so this tab isn't running stale code.
+  // If the server restarts with a changed page, reload so this tab isn't running stale code.
   let uiVersion = null;
   events.addEventListener('hello', (e) => {
     const { ui } = JSON.parse(e.data);
